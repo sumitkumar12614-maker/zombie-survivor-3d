@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Zombie Survivor: Apocalypse 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d10;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 4px #000}
+#brand{position:absolute;top:12px;left:12px;font-weight:900;letter-spacing:1px;font-size:14px;color:#e8f2f0}
+#stats{position:absolute;top:38px;left:12px;font-size:13px;line-height:1.7}
+#healthOuter{width:150px;height:12px;background:#382323;border:1px solid #ddd;border-radius:8px;overflow:hidden}
+#health{height:100%;width:100%;background:linear-gradient(90deg,#b51d1d,#65d65d)}
+#score{font-weight:bold;color:#f6d66b}
+#message{position:absolute;top:18%;width:100%;text-align:center;font-size:20px;font-weight:bold;color:#fff}
+#controls{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;left:22px;bottom:25px;width:124px;height:124px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff65;pointer-events:auto}
+#nub{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#ffffff80;border:2px solid #fff}
+.action{position:absolute;right:20px;border:2px solid #ffffffaa;border-radius:50%;color:white;background:#18232dcc;font-weight:bold;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 12px #0008}
+#shoot{bottom:34px;width:76px;height:76px;font-size:13px}
+#sword{bottom:122px;right:35px;width:64px;height:64px;font-size:12px}
+#switch{bottom:35px;right:110px;width:58px;height:58px;font-size:11px}
+#help{position:absolute;right:12px;top:12px;text-align:right;font-size:11px;line-height:1.5;color:#dce7e7}
+#overlay{position:fixed;inset:0;background:#05090ddd;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:25px}
+.panel{max-width:390px;background:#111b20;border:1px solid #6d8585;border-radius:18px;padding:24px;box-shadow:0 12px 50px #000}
+.panel h1{font-size:27px;margin:0 0 8px;color:#c9e4df}.panel p{color:#c4d0d0;line-height:1.5;font-size:14px}
+button{border:0;border-radius:10px;padding:14px 24px;background:#b52b25;color:white;font-size:16px;font-weight:bold}
+.small{font-size:11px;color:#9aabab!important}
+@media(min-width:700px){#stick{width:140px;height:140px}#nub{left:46px;top:46px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">ZOMBIE SURVIVOR <span style="color:#e45b4e">3D</span></div>
+ <div id="stats">HEALTH <div id="healthOuter"><div id="health"></div></div><div>WAVE: <b id="wave">1</b> &nbsp; KILLS: <b id="score">0</b></div><div>WEAPON: <b id="weapon">GUN</b></div></div>
+ <div id="message"></div>
+ <div id="help">MOVE: LEFT JOYSTICK<br>GUN / SWORD: RIGHT BUTTONS</div>
+</div>
+<div id="controls">
+ <div id="stick"><div id="nub"></div></div>
+ <div id="shoot" class="action">FIRE</div>
+ <div id="sword" class="action">SWORD</div>
+ <div id="switch" class="action">SWAP</div>
+</div>
+<div id="overlay"><div class="panel"><h1>ZOMBIE SURVIVOR</h1><p>APOCALYPSE • THIRD PERSON 3D</p><p>Survive the zombie waves. Move with the left joystick. FIRE shoots; SWORD attacks nearby zombies. SWAP changes your selected weapon.</p><button id="start">START SURVIVING</button><p class="small">Prototype build • Internet may be needed to load the 3D engine.</p></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=> {
+const canvas=document.getElementById('game');
+if(!window.THREE){document.querySelector('.panel p.small').textContent='3D engine did not load. Check your internet connection and reload.';return;}
+// Compatibility geometry: Three.js r128 does not include CapsuleGeometry.
+if(!THREE.CapsuleGeometry){
+ THREE.CapsuleGeometry=class extends THREE.LatheGeometry{
+  constructor(radius=1,length=1,capSegments=4,radialSegments=8){
+   const pts=[];
+   const steps=Math.max(4,capSegments*2);
+   for(let i=0;i<=steps;i++){
+    const a=-Math.PI/2+(Math.PI/2)*(i/steps);
+    pts.push(new THREE.Vector2(radius*Math.cos(a),-length/2+radius*Math.sin(a)));
+   }
+   for(let i=1;i<=steps;i++){
+    const a=(Math.PI/2)*(i/steps);
+    pts.push(new THREE.Vector2(radius*Math.cos(a),length/2+radius*Math.sin(a)));
+   }
+   super(pts,radialSegments);
+  }
+ };
+}
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x89969a); scene.fog=new THREE.Fog(0x89969a,24,85);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+scene.add(new THREE.HemisphereLight(0xcbdde0,0x34302b,1.35));
+const sun=new THREE.DirectionalLight(0xffe1bf,1.4);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160),mat(0x454b48));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(160,80,0x59615d,0x505752);grid.position.y=.012;scene.add(grid);
+function box(x,y,z,sx,sy,sz,color){let m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+for(let i=0;i<34;i++){let x=(Math.random()-.5)*110,z=(Math.random()-.5)*110;if(Math.abs(x)<11&&Math.abs(z)<14)continue;let w=4+Math.random()*7,h=5+Math.random()*17,d=4+Math.random()*7;box(x,h/2,z,w,h,d,[0x41494b,0x555858,0x3c4548,0x625c54][i%4]);for(let yy=2;yy<h-1;yy+=3)for(let xx=-w/2+1;xx<w/2;xx+=2.3){let win=new THREE.Mesh(new THREE.BoxGeometry(.9,.9,.08),mat(Math.random()>.35?0x26383c:0x8a7658));win.position.set(x+xx,yy,z-d/2-.05);scene.add(win);}}
+for(let i=0;i<18;i++){let x=(Math.random()-.5)*75,z=(Math.random()-.5)*75;if(Math.abs(x)<8&&Math.abs(z)<8)continue;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,2,7),mat(0x40362c));trunk.position.set(x,1,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.4,1),mat(0x35483a));crown.position.set(x,2.7,z);crown.scale.set(1,1.2,1);crown.castShadow=true;scene.add(crown);}
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,8),mat(0x263e54));body.position.y=1.15;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mat(0xc69b78));head.position.y=1.9;head.castShadow=true;player.add(head);
+const pack=new THREE.Mesh(new THREE.BoxGeometry(.48,.6,.25),mat(0x4c5037));pack.position.set(0,1.2,.43);player.add(pack);
+const gun=new THREE.Mesh(new THREE.BoxGeometry(.13,.13,.72),mat(0x171b1e));gun.position.set(.38,1.35,-.28);player.add(gun);
+const blade=new THREE.Mesh(new THREE.BoxGeometry(.08,.85,.1),mat(0xb9c5c8));blade.position.set(.48,1.25,-.15);blade.visible=false;player.add(blade);
+player.position.set(0,0,0);
+let zombies=[],bullets=[],health=100,kills=0,wave=1,weapon='GUN',running=false,lastShot=0,lastSword=0,spawned=0;
+const healthEl=document.getElementById('health'),scoreEl=document.getElementById('score'),waveEl=document.getElementById('wave'),weaponEl=document.getElementById('weapon'),msg=document.getElementById('message');
+function zombie(){let a=Math.random()*Math.PI*2,r=18+Math.random()*15;let z=new THREE.Group();let skin=mat(0x66765a),cloth=mat(0x3c5144);let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.75,3,7),cloth);torso.position.y=1.05;torso.castShadow=true;z.add(torso);let h=new THREE.Mesh(new THREE.SphereGeometry(.27,10,8),skin);h.position.y=1.75;z.add(h);for(let s of [-1,1]){let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.58,3,6),skin);arm.position.set(s*.48,1.12,-.02);arm.rotation.z=s*.22;z.add(arm);let leg=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.55,3,6),mat(0x343b35));leg.position.set(s*.19,.35,0);z.add(leg);}z.position.set(player.position.x+Math.cos(a)*r,0,player.position.z+Math.sin(a)*r);z.userData={hp:3,speed:1+Math.random()*.35,hit:0};scene.add(z);zombies.push(z);spawned++;}
+function updateHud(){healthEl.style.width=Math.max(0,health)+'%';scoreEl.textContent=kills;waveEl.textContent=wave;weaponEl.textContent=weapon;}
+function removeZombie(z){scene.remove(z);zombies=zombies.filter(q=>q!==z);kills++;updateHud();if(kills>0&&kills%10===0){wave++;for(let i=0;i<2;i++)zombie();msg.textContent='WAVE '+wave;setTimeout(()=>msg.textContent='',1200);}}
+function shoot(){if(!running||weapon!=='GUN')return;let now=performance.now();if(now-lastShot<320)return;lastShot=now;let dir=new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion).normalize();let b=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),mat(0xffd36a));b.position.copy(player.position).add(new THREE.Vector3(0,1.35,0)).add(dir.clone().multiplyScalar(.8));scene.add(b);bullets.push({mesh:b,dir,life:1.4});}
+function sword(){if(!running)return;let now=performance.now();if(now-lastSword<650)return;lastSword=now;blade.visible=true;setTimeout(()=>blade.visible=false,180);let dir=new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion);let target=null,best=2.5;for(let z of zombies){let d=z.position.distanceTo(player.position);let toward=z.position.clone().sub(player.position).normalize().dot(dir);if(d<best&&toward>.1){best=d;target=z;}}if(target){target.userData.hp-=2;if(target.userData.hp<=0)removeZombie(target);}}
+function swap(){weapon=weapon==='GUN'?'SWORD':'GUN';gun.visible=weapon==='GUN';blade.visible=weapon==='SWORD';updateHud();}
+let moveX=0,moveY=0,stick=document.getElementById('stick'),nub=document.getElementById('nub'),drag=false;
+function setStick(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=42;if(len>max){dx=dx/len*max;dy=dy/len*max;}moveX=dx/max;moveY=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`;}
+stick.addEventListener('pointerdown',e=>{drag=true;stick.setPointerCapture(e.pointerId);setStick(e);});stick.addEventListener('pointermove',e=>{if(drag)setStick(e);});function stopStick(){drag=false;moveX=moveY=0;nub.style.transform='translate(0,0)';}stick.addEventListener('pointerup',stopStick);stick.addEventListener('pointercancel',stopStick);
+document.getElementById('shoot').addEventListener('pointerdown',e=>{e.preventDefault();shoot();});document.getElementById('sword').addEventListener('pointerdown',e=>{e.preventDefault();sword();});document.getElementById('switch').addEventListener('pointerdown',e=>{e.preventDefault();swap();});
+let keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')shoot();if(e.key.toLowerCase()==='j')sword();if(e.key.toLowerCase()==='q')swap();});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.getElementById('start').onclick=()=>{
+ document.getElementById('overlay').style.display='none';
+ zombies.forEach(z=>scene.remove(z));zombies=[];
+ bullets.forEach(b=>scene.remove(b.mesh));bullets=[];
+ player.position.set(0,0,0);player.rotation.set(0,0,0);
+ health=100;kills=0;wave=1;weapon='GUN';gun.visible=true;blade.visible=false;
+ updateHud();msg.textContent='';running=true;
+ document.querySelector('.panel h1').textContent='ZOMBIE SURVIVOR';
+ document.querySelector('.panel p').textContent='APOCALYPSE • THIRD PERSON 3D';
+ document.getElementById('start').textContent='START SURVIVING';
+ for(let i=0;i<5;i++)zombie();
+};
+camera.position.set(0,5,8);
+let prev=performance.now();
+function loop(now){requestAnimationFrame(loop);let dt=Math.min((now-prev)/1000,.04);prev=now;if(running){
+ let ix=moveX+(keys.d?1:0)-(keys.a?1:0),iy=moveY+(keys.s?1:0)-(keys.w?1:0);let len=Math.hypot(ix,iy);if(len>1){ix/=len;iy/=len;}
+ let moving=Math.abs(ix)+Math.abs(iy)>.05;if(moving){let dx=ix*5*dt,dz=iy*5*dt;player.position.x+=dx;player.position.z+=dz;player.rotation.y=Math.atan2(-dx,-dz);}
+ if(weapon==='GUN'&&keys[' '])shoot();if(keys.j)sword();
+ zombies.slice().forEach(z=>{let v=player.position.clone().sub(z.position);let d=v.length();if(d>1.05){v.normalize();z.position.add(v.multiplyScalar(z.userData.speed*dt));z.rotation.y=Math.atan2(-v.x,-v.z);}else{z.userData.hit+=dt;if(z.userData.hit>1){health-=7;z.userData.hit=0;updateHud();if(health<=0){health=0;updateHud();running=false;document.getElementById('overlay').style.display='flex';document.querySelector('.panel h1').textContent='GAME OVER';document.querySelector('.panel p').textContent='You survived '+kills+' zombies. Tap restart to try again.';document.getElementById('start').textContent='RESTART';}}}});
+ bullets.slice().forEach(b=>{b.mesh.position.add(b.dir.clone().multiplyScalar(24*dt));b.life-=dt;let hit=null;for(let z of zombies){if(z.position.distanceTo(b.mesh.position)<.85){hit=z;break;}}if(hit){hit.userData.hp--;scene.remove(b.mesh);bullets=bullets.filter(q=>q!==b);if(hit.userData.hp<=0)removeZombie(hit);}else if(b.life<=0){scene.remove(b.mesh);bullets=bullets.filter(q=>q!==b);}});
+ if(zombies.length<Math.min(5+wave,14)&&Math.random()<dt*.55)zombie();
+ let desired=new THREE.Vector3(player.position.x,player.position.y+4.2,player.position.z+7.2);camera.position.lerp(desired,.09);camera.lookAt(player.position.x,1,player.position.z);
+}
+renderer.render(scene,camera);}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
